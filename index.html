@@ -1,0 +1,698 @@
+&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+&lt;meta charset="UTF-8"&gt;
+&lt;meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"&gt;
+&lt;meta name="apple-mobile-web-app-capable" content="yes"&gt;
+&lt;meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"&gt;
+&lt;title&gt;PROJECT: UNKNOWN&lt;/title&gt;
+&lt;style&gt;
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0b1026; touch-action:none;
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  #app { position:fixed; inset:0; }
+  canvas { display:block; width:100%; height:100%; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:10;
+    padding:calc(env(safe-area-inset-top, 0px) + 10px) calc(env(safe-area-inset-right, 0px) + 12px)
+            calc(env(safe-area-inset-bottom, 0px) + 10px) calc(env(safe-area-inset-left, 0px) + 12px); }
+  .panel { background:rgba(8,12,30,.55); border:1px solid rgba(120,160,255,.25);
+    border-radius:12px; padding:10px 14px; color:#cfe0ff; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+  #topbar { position:absolute; top:calc(env(safe-area-inset-top, 0px) + 10px); left:calc(env(safe-area-inset-left, 0px) + 12px);
+    right:calc(env(safe-area-inset-right, 0px) + 12px); display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+  #title { font-size:13px; letter-spacing:3px; font-weight:700; color:#8fb4ff; text-transform:uppercase; }
+  #objective { font-size:12px; margin-top:4px; color:#aebfe6; max-width:52vw; }
+  #crystalBox { text-align:right; }
+  #gems { font-size:18px; letter-spacing:6px; }
+  #gems .gem { color:#3a4668; text-shadow:none; transition:color .3s, text-shadow .3s; }
+  #gems .gem.lit { color:#57e6ff; text-shadow:0 0 10px #57e6ff; }
+  #counter { font-size:12px; margin-top:2px; color:#aebfe6; }
+  #counter.pop { animation:pop .4s ease; }
+  @keyframes pop { 40% { transform:scale(1.35); color:#57e6ff; } }
+  #toast { position:absolute; top:22%; left:50%; transform:translateX(-50%); text-align:center;
+    font-size:15px; color:#eaf2ff; text-shadow:0 0 12px rgba(90,180,255,.8); opacity:0; transition:opacity .5s;
+    background:rgba(8,12,30,.45); border-radius:10px; padding:8px 16px; border:1px solid rgba(120,160,255,.2); max-width:86vw; }
+  #keysHint { position:absolute; bottom:calc(env(safe-area-inset-bottom, 0px) + 12px); left:50%; transform:translateX(-50%);
+    font-size:11px; color:#93a7d4; white-space:nowrap; }
+  body.touch #keysHint { display:none; }
+
+  /* ---------- Touch controls ---------- */
+  #touchUI { display:none; position:fixed; inset:0; z-index:20; pointer-events:none; }
+  body.touch #touchUI { display:block; }
+  #stickZone { position:absolute; left:calc(env(safe-area-inset-left,0px) + 18px);
+    bottom:calc(env(safe-area-inset-bottom,0px) + 18px); width:132px; height:132px; border-radius:50%;
+    background:rgba(20,30,60,.35); border:1px solid rgba(130,170,255,.35); pointer-events:auto; touch-action:none; }
+  #stickKnob { position:absolute; left:50%; top:50%; width:56px; height:56px; margin:-28px 0 0 -28px; border-radius:50%;
+    background:rgba(120,170,255,.45); border:1px solid rgba(180,210,255,.6); }
+  .btn { position:absolute; border-radius:50%; pointer-events:auto; touch-action:none; user-select:none; -webkit-user-select:none;
+    display:flex; align-items:center; justify-content:center; font-weight:700; letter-spacing:1px; color:#dce8ff;
+    background:rgba(20,30,60,.45); border:1px solid rgba(130,170,255,.4); font-size:12px; }
+  #btnRun { right:calc(env(safe-area-inset-right,0px) + 110px); bottom:calc(env(safe-area-inset-bottom,0px) + 30px); width:74px; height:74px; }
+  #btnJump { right:calc(env(safe-area-inset-right,0px) + 20px); bottom:calc(env(safe-area-inset-bottom,0px) + 84px); width:82px; height:82px;
+    background:rgba(40,70,140,.5); }
+  .btn.active { background:rgba(120,170,255,.55); }
+
+  /* ---------- Overlays ---------- */
+  .overlay { position:fixed; inset:0; z-index:50; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; color:#eaf2ff; background:radial-gradient(ellipse at 50% 40%, rgba(20,30,70,.92), rgba(5,8,20,.97));
+    padding:24px; transition:opacity .6s; }
+  .overlay.hidden { opacity:0; pointer-events:none; }
+  .overlay h1 { font-size:clamp(28px,7vw,54px); letter-spacing:8px; font-weight:800;
+    background:linear-gradient(180deg,#dce9ff,#6fa0ff); -webkit-background-clip:text; background-clip:text; color:transparent;
+    text-shadow:0 0 30px rgba(90,150,255,.35); }
+  .overlay h2 { font-size:clamp(22px,6vw,40px); letter-spacing:5px; color:#57e6ff; text-shadow:0 0 24px rgba(87,230,255,.7); margin-bottom:10px; }
+  .overlay p { margin-top:14px; font-size:14px; line-height:1.7; color:#aebfe6; max-width:520px; }
+  .overlay .cta { margin-top:28px; pointer-events:auto; cursor:pointer; font-size:15px; letter-spacing:2px; font-weight:700;
+    color:#eaf2ff; background:linear-gradient(180deg,rgba(70,110,220,.8),rgba(40,70,160,.8));
+    border:1px solid rgba(150,190,255,.6); border-radius:999px; padding:14px 34px; }
+  .overlay .cta:active { transform:scale(.96); }
+  #victory { display:none; }
+  #victory.show { display:flex; }
+  #flash { position:fixed; inset:0; background:#bff4ff; opacity:0; pointer-events:none; z-index:40; transition:opacity .8s; }
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div id="app"&gt;&lt;/div&gt;
+
+&lt;div id="hud"&gt;
+  &lt;div id="topbar"&gt;
+    &lt;div class="panel"&gt;
+      &lt;div id="title"&gt;PROJECT: UNKNOWN&lt;/div&gt;
+      &lt;div id="objective"&gt;Recover the 3 crystal fragments lost on the island.&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;div class="panel" id="crystalBox"&gt;
+      &lt;div id="gems"&gt;&lt;span class="gem"&gt;&amp;#9670;&lt;/span&gt;&lt;span class="gem"&gt;&amp;#9670;&lt;/span&gt;&lt;span class="gem"&gt;&amp;#9670;&lt;/span&gt;&lt;/div&gt;
+      &lt;div id="counter"&gt;0 / 3 fragments&lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div id="toast"&gt;&lt;/div&gt;
+  &lt;div id="keysHint" class="panel"&gt;WASD / Arrows &amp;mdash; move &amp;nbsp;&amp;middot;&amp;nbsp; SPACE &amp;mdash; jump &amp;nbsp;&amp;middot;&amp;nbsp; SHIFT &amp;mdash; run&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;div id="touchUI"&gt;
+  &lt;div id="stickZone"&gt;&lt;div id="stickKnob"&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div id="btnRun" class="btn"&gt;RUN&lt;/div&gt;
+  &lt;div id="btnJump" class="btn"&gt;JUMP&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;div id="flash"&gt;&lt;/div&gt;
+
+&lt;div id="intro" class="overlay"&gt;
+  &lt;h1&gt;PROJECT: UNKNOWN&lt;/h1&gt;
+  &lt;p&gt;You wake on the shore of an island that appears on no map. Ruins hum with forgotten energy,
+     and an ancient portal stands &amp;mdash; sealed. Three glowing crystal fragments are scattered across the island.
+     Find them all and wake the portal before the night deepens.&lt;/p&gt;
+  &lt;div class="cta" id="startBtn"&gt;TAP / CLICK TO BEGIN&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;div id="victory" class="overlay"&gt;
+  &lt;h2&gt;PORTAL ACTIVATED&lt;/h2&gt;
+  &lt;h1&gt;YOU ESCAPED&lt;/h1&gt;
+  &lt;p id="victoryStats"&gt;&lt;/p&gt;
+  &lt;div class="cta" onclick="location.reload()"&gt;PLAY AGAIN&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;script type="importmap"&gt;
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+&lt;/script&gt;
+
+&lt;script type="module"&gt;
+import * as THREE from 'three';
+
+/* =============================================================
+   PROJECT: UNKNOWN  -  atmospheric 3D browser game prototype
+   Three.js via jsDelivr CDN. No external assets, no build step.
+   ============================================================= */
+
+const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints &gt; 0 ||
+                 window.matchMedia('(pointer: coarse)').matches;
+if (IS_TOUCH) document.body.classList.add('touch');
+
+/* ---------- renderer / scene / camera ---------- */
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x121a36);
+scene.fog = new THREE.FogExp2(0x121a36, 0.014);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 600);
+camera.position.set(0, 6, 20);
+
+/* ---------- lights ---------- */
+scene.add(new THREE.HemisphereLight(0x8fa8ff, 0x1c2a3a, 0.75));
+const moonLight = new THREE.DirectionalLight(0xbfd0ff, 1.1);
+moonLight.position.set(60, 70, -110);
+scene.add(moonLight);
+scene.add(new THREE.AmbientLight(0x30406a, 0.5));
+
+/* ---------- sky: stars + moon ---------- */
+(function makeSky(){
+  const starGeo = new THREE.BufferGeometry();
+  const N = 700, pos = new Float32Array(N*3);
+  for (let i=0;i&lt;N;i++){
+    const r = 220 + Math.random()*120;
+    const th = Math.random()*Math.PI*2;
+    const ph = Math.acos(THREE.MathUtils.randFloat(0.05, 0.95));
+    pos[i*3]   = r*Math.sin(ph)*Math.cos(th);
+    pos[i*3+1] = Math.abs(r*Math.cos(ph)) + 8;
+    pos[i*3+2] = r*Math.sin(ph)*Math.sin(th);
+  }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color:0xcfd8ff, size:0.9, sizeAttenuation:true, transparent:true, opacity:0.9, fog:false }));
+  scene.add(stars);
+
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(7, 24, 24),
+    new THREE.MeshBasicMaterial({ color:0xe6ecff, fog:false }));
+  moon.position.set(70, 80, -130);
+  scene.add(moon);
+})();
+
+/* ---------- terrain constants ---------- */
+const SAND_R = 15.5, PLATEAU_R = 10.8, SAND_Y = 1.7, PLATEAU_Y = 1.9, WALK_R = 14.6;
+function groundHeight(x, z){
+  const r = Math.hypot(x, z);
+  if (r &gt;= SAND_R) return -0.6;          // ocean
+  if (r &gt;= PLATEAU_R) return SAND_Y;      // beach
+  return PLATEAU_Y;                        // grass plateau
+}
+
+/* ---------- ocean ---------- */
+const oceanGeo = new THREE.PlaneGeometry(520, 520, 88, 88);
+oceanGeo.rotateX(-Math.PI/2);
+const oceanBase = oceanGeo.attributes.position.array.slice();
+const ocean = new THREE.Mesh(oceanGeo, new THREE.MeshStandardMaterial({
+  color:0x0e3d63, roughness:0.22, metalness:0.15, transparent:true, opacity:0.94 }));
+ocean.position.y = 0;
+scene.add(ocean);
+
+const foam = new THREE.Mesh(new THREE.TorusGeometry(SAND_R - 0.1, 0.16, 8, 72),
+  new THREE.MeshBasicMaterial({ color:0xbfe8ff, transparent:true, opacity:0.30 }));
+foam.rotation.x = -Math.PI/2; foam.position.y = 0.06;
+scene.add(foam);
+
+function animateOcean(t){
+  const p = oceanGeo.attributes.position;
+  for (let i=0;i&lt;p.count;i++){
+    const x = oceanBase[i*3], z = oceanBase[i*3+2];
+    p.array[i*3+1] = Math.sin(x*0.28 + t*1.1)*0.22 + Math.cos(z*0.22 + t*0.8)*0.26;
+  }
+  p.needsUpdate = true;
+}
+
+/* ---------- island: sand + grass ---------- */
+const sand = new THREE.Mesh(new THREE.CylinderGeometry(PLATEAU_R - 0.3, SAND_R, 2.0, 48),
+  new THREE.MeshStandardMaterial({ color:0xd9c78f, roughness:0.95 }));
+sand.position.y = SAND_Y - 1.0;
+scene.add(sand);
+
+const grass = new THREE.Mesh(new THREE.CylinderGeometry(PLATEAU_R - 0.2, PLATEAU_R + 0.2, 0.6, 48),
+  new THREE.MeshStandardMaterial({ color:0x2f6b3f, roughness:0.9 }));
+grass.position.y = PLATEAU_Y - 0.3;
+scene.add(grass);
+
+/* ---------- seeded rng ---------- */
+function mulberry32(a){ return function(){ a|=0; a = a + 0x6D2B79F5 | 0;
+  let t = Math.imul(a ^ a&gt;&gt;&gt;15, 1|a); t = t + Math.imul(t ^ t&gt;&gt;&gt;7, 61|t) ^ t;
+  return ((t ^ t&gt;&gt;&gt;14) &gt;&gt;&gt; 0) / 4294967296; }; }
+const rng = mulberry32(20261222);
+
+/* ---------- vegetation ---------- */
+const trunkMat = new THREE.MeshStandardMaterial({ color:0x5a4030, roughness:1 });
+const leafMat  = new THREE.MeshStandardMaterial({ color:0x1f5c33, roughness:0.9 });
+const leafMat2 = new THREE.MeshStandardMaterial({ color:0x2a7342, roughness:0.9 });
+function makeTree(x, z, s){
+  const g = new THREE.Group();
+  const h = (1.6 + rng()*1.2) * s;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14*s, 0.24*s, h, 7), trunkMat);
+  trunk.position.y = h/2; g.add(trunk);
+  const layers = 2 + Math.floor(rng()*2);
+  for (let i=0;i&lt;layers;i++){
+    const r = (1.25 - i*0.3) * s, hh = (1.5 - i*0.25) * s;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, hh, 8), i%2 ? leafMat : leafMat2);
+    cone.position.y = h + i*hh*0.55 + hh*0.3;
+    g.add(cone);
+  }
+  g.position.set(x, groundHeight(x,z), z);
+  g.rotation.y = rng()*Math.PI*2;
+  scene.add(g);
+}
+const portalPos = new THREE.Vector3(0, 0, -6);
+function farFrom(x, z, px, pz, min){ return Math.hypot(x-px, z-pz) &gt;= min; }
+let placed = 0, guard = 0;
+while (placed &lt; 15 &amp;&amp; guard++ &lt; 400){
+  const a = rng()*Math.PI*2, r = 2.5 + rng()*(PLATEAU_R - 4.2);
+  const x = Math.cos(a)*r, z = Math.sin(a)*r;
+  if (!farFrom(x, z, portalPos.x, portalPos.z, 4.2)) continue;
+  if (!farFrom(x, z, 9.5, 9.5, 2.2)) continue;
+  if (!farFrom(x, z, -8, -2, 2.2)) continue;
+  if (!farFrom(x, z, 3.5, -9.8, 2.2)) continue;
+  makeTree(x, z, 0.8 + rng()*0.7);
+  placed++;
+}
+/* bushes + grass tufts */
+const bushMat = new THREE.MeshStandardMaterial({ color:0x245c31, roughness:1 });
+for (let i=0;i&lt;22;i++){
+  const a = rng()*Math.PI*2, r = 1.5 + rng()*(PLATEAU_R-2);
+  const x = Math.cos(a)*r, z = Math.sin(a)*r;
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.28 + rng()*0.3, 7, 6), bushMat);
+  b.position.set(x, groundHeight(x,z)+0.15, z);
+  b.scale.y = 0.7;
+  scene.add(b);
+}
+const tuftMat = new THREE.MeshStandardMaterial({ color:0x3a8a4d, roughness:1 });
+for (let i=0;i&lt;70;i++){
+  const a = rng()*Math.PI*2, r = 1 + rng()*(SAND_R-2);
+  const x = Math.cos(a)*r, z = Math.sin(a)*r;
+  const t = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.3 + rng()*0.25, 4), tuftMat);
+  t.position.set(x, groundHeight(x,z)+0.15, z);
+  scene.add(t);
+}
+/* rocks on the beach */
+const rockMat = new THREE.MeshStandardMaterial({ color:0x6f7683, roughness:1 });
+for (let i=0;i&lt;10;i++){
+  const a = rng()*Math.PI*2, r = PLATEAU_R + 1 + rng()*(SAND_R-PLATEAU_R-1.5);
+  const x = Math.cos(a)*r, z = Math.sin(a)*r;
+  const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(0.25 + rng()*0.4, 0), rockMat);
+  rk.position.set(x, groundHeight(x,z)+0.1, z);
+  rk.rotation.set(rng()*3, rng()*3, rng()*3);
+  scene.add(rk);
+}
+
+/* ---------- ancient ruins around the portal ---------- */
+const stoneMat = new THREE.MeshStandardMaterial({ color:0x8b909c, roughness:0.95 });
+const stoneDark = new THREE.MeshStandardMaterial({ color:0x70757f, roughness:1 });
+const portalG = new THREE.Group();
+portalG.position.copy(portalPos);
+portalG.position.y = PLATEAU_Y;
+scene.add(portalG);
+
+/* pillar circle, some broken */
+for (let i=0;i&lt;9;i++){
+  const a = (i/9)*Math.PI*2;
+  const broken = (i === 2 || i === 5 || i === 7);
+  const h = broken ? 0.9 + rng()*0.8 : 3.1;
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, h, 9), i%2 ? stoneMat : stoneDark);
+  p.position.set(Math.cos(a)*4.6, h/2, Math.sin(a)*4.6);
+  if (broken) p.rotation.set((rng()-0.5)*0.35, 0, (rng()-0.5)*0.35);
+  portalG.add(p);
+  if (!broken){
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.28, 1.0), stoneMat);
+    cap.position.set(p.position.x, h + 0.14, p.position.z);
+    portalG.add(cap);
+  }
+}
+/* fallen blocks */
+for (let i=0;i&lt;6;i++){
+  const b = new THREE.Mesh(new THREE.BoxGeometry(0.5+rng()*0.5, 0.4+rng()*0.3, 0.5+rng()*0.5), stoneDark);
+  const a = rng()*Math.PI*2, r = 3 + rng()*3.4;
+  b.position.set(Math.cos(a)*r, 0.22, Math.sin(a)*r);
+  b.rotation.y = rng()*Math.PI;
+  portalG.add(b);
+}
+/* entrance arch (toward player start) */
+const archL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3.4, 0.5), stoneMat);
+archL.position.set(-1.4, 1.7, 4.6); portalG.add(archL);
+const archR = archL.clone(); archR.position.x = 1.4; portalG.add(archR);
+const archTop = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.5, 0.7), stoneDark);
+archTop.position.set(0, 3.65, 4.6); portalG.add(archTop);
+
+/* ---------- the sealed portal ---------- */
+const base = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.5, 1.5), stoneDark);
+base.position.set(0, 0.25, 0);
+portalG.add(base);
+
+const ringMat = new THREE.MeshStandardMaterial({ color:0x4a4f66, roughness:0.5, metalness:0.4,
+  emissive:0x5a2d9e, emissiveIntensity:0.35 });
+const ring = new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.26, 14, 48), ringMat);
+ring.position.set(0, 2.75, 0);
+portalG.add(ring);
+
+const discMat = new THREE.MeshBasicMaterial({ color:0x7a3df0, transparent:true, opacity:0.18, side:THREE.DoubleSide });
+const disc = new THREE.Mesh(new THREE.CircleGeometry(1.82, 40), discMat);
+disc.position.copy(ring.position);
+portalG.add(disc);
+
+const runeMat = new THREE.MeshStandardMaterial({ color:0x33384a, emissive:0x8a5cff, emissiveIntensity:0.5, roughness:0.6 });
+const runes = [];
+for (let i=0;i&lt;8;i++){
+  const a = (i/8)*Math.PI*2;
+  const rune = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.1), runeMat);
+  rune.position.set(Math.cos(a)*2.0, 2.75 + Math.sin(a)*2.0, 0.28);
+  rune.rotation.z = a;
+  portalG.add(rune);
+  runes.push(rune);
+}
+const portalLight = new THREE.PointLight(0x8a5cff, 1.2, 14, 2);
+portalLight.position.set(0, 2.75, 0.6);
+portalG.add(portalLight);
+
+/* ---------- crystal fragments ---------- */
+const crystalDefs = [
+  { x: 9.6,  z: 9.6,  note:'The first fragment burns on the open beach.' },
+  { x: -8.2, z: -2.2, note:'The second fragment glimmers beneath the trees.' },
+  { x: 3.6,  z: -9.9, note:'The third fragment hums near the old stones.' },
+];
+const crystals = [];
+const crystalGeo = new THREE.OctahedronGeometry(0.42, 0);
+for (const d of crystalDefs){
+  const y = groundHeight(d.x, d.z) + 0.85;
+  const mat = new THREE.MeshStandardMaterial({ color:0x9fe9ff, emissive:0x37c9ff, emissiveIntensity:1.8,
+    roughness:0.15, metalness:0.1, transparent:true, opacity:0.95 });
+  const m = new THREE.Mesh(crystalGeo, mat);
+  m.position.set(d.x, y, d.z);
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(0.75, 12, 10),
+    new THREE.MeshBasicMaterial({ color:0x37c9ff, transparent:true, opacity:0.12 }));
+  m.add(halo);
+  const light = new THREE.PointLight(0x37c9ff, 2.2, 7, 2);
+  m.add(light);
+  scene.add(m);
+  crystals.push({ mesh:m, light, baseY:y, note:d.note, taken:false, phase:Math.random()*6.28 });
+}
+
+/* ---------- player avatar ---------- */
+const player = new THREE.Group();
+const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.55, 4, 12),
+  new THREE.MeshStandardMaterial({ color:0x2e4a7d, roughness:0.7 }));
+body.position.y = 0.85;
+player.add(body);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12),
+  new THREE.MeshStandardMaterial({ color:0xe9c9a3, roughness:0.8 }));
+head.position.y = 1.52;
+player.add(head);
+const hood = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12, 0, Math.PI*2, 0, Math.PI*0.62),
+  new THREE.MeshStandardMaterial({ color:0x1f3560, roughness:0.85 }));
+hood.position.y = 1.55;
+player.add(hood);
+const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.07, 8, 16),
+  new THREE.MeshStandardMaterial({ color:0x9e3b3b, roughness:0.9 }));
+scarf.position.y = 1.3; scarf.rotation.x = Math.PI/2;
+player.add(scarf);
+const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8),
+  new THREE.MeshBasicMaterial({ color:0xffd27a }));
+lantern.position.set(0.38, 1.02, 0.12);
+player.add(lantern);
+const lanternLight = new THREE.PointLight(0xffbb55, 1.4, 9, 2);
+lanternLight.position.copy(lantern.position);
+player.add(lanternLight);
+
+player.position.set(0, groundHeight(0, 10.5), 10.5);
+scene.add(player);
+
+const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20),
+  new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0.28 }));
+shadow.rotation.x = -Math.PI/2;
+scene.add(shadow);
+
+/* ---------- input: keyboard ---------- */
+const keys = Object.create(null);
+addEventListener('keydown', e =&gt; {
+  keys[e.code] = true;
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+});
+addEventListener('keyup', e =&gt; { keys[e.code] = false; });
+
+/* ---------- input: touch joystick + buttons ---------- */
+const stickZone = document.getElementById('stickZone');
+const stickKnob = document.getElementById('stickKnob');
+const btnJump = document.getElementById('btnJump');
+const btnRun = document.getElementById('btnRun');
+const joy = { active:false, id:null, x:0, y:0 };
+let jumpHeld = false, runHeld = false;
+
+function stickCenter(){
+  const r = stickZone.getBoundingClientRect();
+  return { cx:r.left + r.width/2, cy:r.top + r.height/2, rad:r.width/2 };
+}
+function stickStart(e){
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  joy.active = true; joy.id = t.identifier;
+  stickMove(e);
+}
+function stickMove(e){
+  if (!joy.active) return;
+  e.preventDefault();
+  for (const t of e.changedTouches){
+    if (t.identifier !== joy.id) continue;
+    const { cx, cy, rad } = stickCenter();
+    let dx = t.clientX - cx, dy = t.clientY - cy;
+    const len = Math.hypot(dx, dy) || 1;
+    const cl = Math.min(len, rad*0.72);
+    dx = dx/len*cl; dy = dy/len*cl;
+    stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    joy.x = dx/(rad*0.72); joy.y = dy/(rad*0.72);
+  }
+}
+function stickEnd(e){
+  for (const t of e.changedTouches){
+    if (t.identifier === joy.id){
+      joy.active = false; joy.id = null; joy.x = 0; joy.y = 0;
+      stickKnob.style.transform = 'translate(0px, 0px)';
+    }
+  }
+}
+stickZone.addEventListener('touchstart', stickStart, { passive:false });
+stickZone.addEventListener('touchmove', stickMove, { passive:false });
+stickZone.addEventListener('touchend', stickEnd);
+stickZone.addEventListener('touchcancel', stickEnd);
+
+function bindHold(el, on, off){
+  el.addEventListener('touchstart', e =&gt; { e.preventDefault(); el.classList.add('active'); on(); }, { passive:false });
+  el.addEventListener('touchend',   e =&gt; { e.preventDefault(); el.classList.remove('active'); off(); });
+  el.addEventListener('touchcancel',() =&gt; { el.classList.remove('active'); off(); });
+}
+bindHold(btnJump, () =&gt; { jumpHeld = true; },  () =&gt; { jumpHeld = false; });
+bindHold(btnRun,  () =&gt; { runHeld = true; },   () =&gt; { runHeld = false; });
+
+/* ---------- audio (WebAudio, generated - no assets) ---------- */
+let audioCtx = null;
+function initAudio(){
+  if (audioCtx) return;
+  try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){}
+}
+function tone(freq, dur, delay = 0, type = 'sine', vol = 0.16){
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime + delay;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(audioCtx.destination);
+  o.start(t0); o.stop(t0 + dur + 0.05);
+}
+const sfxCollect = () =&gt; { tone(660, 0.18); tone(990, 0.25, 0.1); };
+const sfxPortal  = () =&gt; { tone(196, 0.9, 0, 'triangle', 0.2); tone(294, 0.9, 0.05, 'triangle', 0.16); tone(392, 1.1, 0.1, 'triangle', 0.14); };
+const sfxWin     = () =&gt; { [523,659,784,1047].forEach((f,i) =&gt; tone(f, 0.35, i*0.14)); };
+
+/* ---------- HUD helpers ---------- */
+const gems = Array.from(document.querySelectorAll('#gems .gem'));
+const counterEl = document.getElementById('counter');
+const objectiveEl = document.getElementById('objective');
+const toastEl = document.getElementById('toast');
+let toastTimer = 0;
+function toast(msg, ms = 2600){
+  toastEl.textContent = msg;
+  toastEl.style.opacity = 1;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() =&gt; { toastEl.style.opacity = 0; }, ms);
+}
+let collected = 0, portalActive = false, victory = false, startTime = 0;
+
+/* ---------- game state / physics ---------- */
+const vel = new THREE.Vector3();
+let vy = 0, onGround = true;
+const clock = new THREE.Clock();
+const camTarget = new THREE.Vector3();
+
+function updatePlayer(dt, t){
+  /* gather input */
+  let ix = 0, iz = 0;
+  if (keys['KeyW'] || keys['ArrowUp'])    iz -= 1;
+  if (keys['KeyS'] || keys['ArrowDown'])  iz += 1;
+  if (keys['KeyA'] || keys['ArrowLeft'])  ix -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+  if (joy.active){ ix += joy.x; iz += joy.y; }
+  const len = Math.hypot(ix, iz);
+  if (len &gt; 1){ ix /= len; iz /= len; }
+
+  const running = keys['ShiftLeft'] || keys['ShiftRight'] || runHeld;
+  const speed = running ? 6.2 : 3.4;
+
+  /* horizontal movement with smoothing */
+  const tx = ix * speed, tz = iz * speed;
+  const k = 1 - Math.exp(-10 * dt);
+  vel.x += (tx - vel.x) * k;
+  vel.z += (tz - vel.z) * k;
+
+  let nx = player.position.x + vel.x * dt;
+  let nz = player.position.z + vel.z * dt;
+
+  /* keep on the island */
+  const r = Math.hypot(nx, nz);
+  if (r &gt; WALK_R){ nx = nx / r * WALK_R; nz = nz / r * WALK_R; vel.x *= 0.4; vel.z *= 0.4; }
+
+  /* jump + gravity */
+  const wantJump = keys['Space'] || jumpHeld;
+  const gy = groundHeight(nx, nz);
+  if (wantJump &amp;&amp; onGround){ vy = 7.6; onGround = false; tone(340, 0.12, 0, 'triangle', 0.08); }
+  vy -= 19 * dt;
+  let ny = player.position.y + vy * dt;
+  if (ny &lt;= gy){ ny = gy; vy = 0; onGround = true; } else { onGround = false; }
+
+  player.position.set(nx, ny, nz);
+
+  /* face movement direction */
+  const sp = Math.hypot(vel.x, vel.z);
+  if (sp &gt; 0.4){
+    const targetYaw = Math.atan2(vel.x, vel.z);
+    let d = targetYaw - player.rotation.y;
+    while (d &gt;  Math.PI) d -= Math.PI*2;
+    while (d &lt; -Math.PI) d += Math.PI*2;
+    player.rotation.y += d * Math.min(1, 12*dt);
+  }
+  /* walk bob */
+  body.position.y = 0.85 + (onGround &amp;&amp; sp &gt; 0.4 ? Math.abs(Math.sin(t*9)) * 0.05 : 0);
+  head.position.y  = 1.52 + (onGround &amp;&amp; sp &gt; 0.4 ? Math.abs(Math.sin(t*9)) * 0.04 : 0);
+
+  /* shadow follows ground under player */
+  shadow.position.set(nx, gy + 0.03, nz);
+  const sh = Math.max(0.25, 1 - (ny - gy) * 0.22);
+  shadow.scale.setScalar(sh);
+  shadow.material.opacity = 0.28 * sh;
+}
+
+/* ---------- third-person camera ---------- */
+function updateCamera(dt){
+  camTarget.set(player.position.x, player.position.y + 3.7, player.position.z + 6.6);
+  const k = 1 - Math.exp(-5.5 * dt);
+  camera.position.lerp(camTarget, k);
+  const look = new THREE.Vector3(player.position.x, player.position.y + 1.5, player.position.z);
+  camera.lookAt(look);
+}
+
+/* ---------- crystals ---------- */
+function updateCrystals(dt, t){
+  const pc = new THREE.Vector3(player.position.x, player.position.y + 0.9, player.position.z);
+  for (const c of crystals){
+    if (c.taken) continue;
+    c.mesh.rotation.y += dt * 1.6;
+    c.mesh.position.y = c.baseY + Math.sin(t*2 + c.phase) * 0.18;
+    c.light.intensity = 1.8 + Math.sin(t*3 + c.phase) * 0.6;
+    if (pc.distanceTo(c.mesh.position) &lt; 1.45){
+      c.taken = true;
+      scene.remove(c.mesh);
+      collected++;
+      gems[collected-1].classList.add('lit');
+      counterEl.textContent = `${collected} / 3 fragments`;
+      counterEl.classList.remove('pop'); void counterEl.offsetWidth; counterEl.classList.add('pop');
+      sfxCollect();
+      if (collected &lt; 3) toast(c.note + ` (${collected}/3)`);
+      if (collected === 3) activatePortal();
+    }
+  }
+}
+
+function activatePortal(){
+  portalActive = true;
+  ringMat.emissive.setHex(0x18e8d8);
+  ringMat.emissiveIntensity = 2.2;
+  discMat.color.setHex(0x2cf2e0);
+  discMat.opacity = 0.85;
+  portalLight.color.setHex(0x2cf2e0);
+  portalLight.intensity = 4.5;
+  for (const rn of runes){ rn.material = runeMat; rn.material.emissive.setHex(0x2cf2e0); rn.material.emissiveIntensity = 2.4; }
+  objectiveEl.textContent = 'The portal awakens! Step into the light.';
+  toast('All fragments recovered — THE PORTAL AWAKENS!', 3600);
+  sfxPortal();
+}
+
+function updatePortal(dt, t){
+  ring.rotation.z += dt * (portalActive ? 0.9 : 0.12);
+  disc.rotation.z -= dt * (portalActive ? 1.4 : 0.2);
+  if (portalActive){
+    discMat.opacity = 0.7 + Math.sin(t*4) * 0.15;
+    portalLight.intensity = 4 + Math.sin(t*5) * 1.2;
+    /* victory check */
+    const d = Math.hypot(player.position.x - portalG.position.x, player.position.z - portalG.position.z);
+    if (d &lt; 1.5 &amp;&amp; player.position.y &gt; 1.2) doVictory();
+  } else {
+    discMat.opacity = 0.14 + Math.sin(t*1.5) * 0.06;
+  }
+}
+
+function doVictory(){
+  if (victory) return;
+  victory = true;
+  sfxWin();
+  const flash = document.getElementById('flash');
+  flash.style.opacity = 0.85;
+  setTimeout(() =&gt; {
+    flash.style.opacity = 0;
+    const secs = Math.max(1, Math.round((performance.now() - startTime)/1000));
+    document.getElementById('victoryStats').textContent =
+      `All 3 crystal fragments recovered in ${secs}s. The sealed gate hums open and the island fades behind you. END OF PROTOTYPE.`;
+    document.getElementById('victory').classList.add('show');
+  }, 700);
+}
+
+/* ---------- resize handling (responsive, iOS safe) ---------- */
+function onResize(){
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(w, h);
+}
+addEventListener('resize', onResize);
+addEventListener('orientationchange', () =&gt; setTimeout(onResize, 250));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
+
+/* ---------- main loop ---------- */
+let started = false;
+function loop(){
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  animateOcean(t);
+  foam.material.opacity = 0.22 + Math.sin(t*1.8)*0.08;
+  if (started &amp;&amp; !victory){
+    updatePlayer(dt, t);
+    updateCrystals(dt, t);
+    updatePortal(dt, t);
+  } else if (!started){
+    /* slow idle orbit for the intro screen */
+    const a = t * 0.08;
+    camera.position.set(Math.sin(a)*22, 9, Math.cos(a)*22);
+    camera.lookAt(0, 2.5, 0);
+  }
+  if (started) updateCamera(dt);
+  renderer.render(scene, camera);
+}
+loop();
+
+/* ---------- start ---------- */
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('startBtn').addEventListener('touchend', e =&gt; { e.preventDefault(); startGame(); });
+function startGame(){
+  if (started) return;
+  started = true;
+  startTime = performance.now();
+  initAudio();
+  document.getElementById('intro').classList.add('hidden');
+  camera.position.set(0, 7, 20);
+  toast('Find the 3 crystal fragments. The portal is sealed.', 3400);
+}
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
